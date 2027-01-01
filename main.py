@@ -119,6 +119,8 @@ async def process_resume(
     if data:
         try:
             data_dict = json.loads(data)
+            if not isinstance(data_dict, dict):
+                raise HTTPException(status_code=422, detail="Invalid JSON data: expected a JSON object.")
             leaderboard_consent = data_dict.get('leaderboard_consent', True)
             if isinstance(leaderboard_consent, str):
                 leaderboard_consent = leaderboard_consent.strip().lower() not in ('false', '0', 'no')
