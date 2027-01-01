@@ -56,6 +56,8 @@ def save_to_leaderboard(name: str, ats_score: int, pdf_url: str, cloudinary_url:
     if not db_url:
         print("DATABASE_URL not set, skipping Neon DB insert.")
         return
+    conn = None
+    cur = None
     try:
         conn = psycopg2.connect(db_url)
         cur = conn.cursor()
@@ -65,11 +67,14 @@ def save_to_leaderboard(name: str, ats_score: int, pdf_url: str, cloudinary_url:
             (record_id, name, ats_score, pdf_url, cloudinary_url or None)
         )
         conn.commit()
-        cur.close()
-        conn.close()
         print(f"Saved {name} to leaderboard.")
     except Exception as e:
         print(f"Failed to insert into Neon DB: {e}")
+    finally:
+        if cur is not None:
+            cur.close()
+        if conn is not None:
+            conn.close()
 
 def upload_to_cloudinary(file_path: str) -> str:
     if not os.getenv("CLOUDINARY_URL"):
@@ -251,6 +256,8 @@ async def get_leaderboard():
     db_url = os.getenv("DATABASE_URL")
     if not db_url:
         raise HTTPException(status_code=500, detail="DATABASE_URL not configured.")
+    conn = None
+    cur = None
     try:
         conn = psycopg2.connect(db_url)
         cur = conn.cursor(cursor_factory=RealDictCursor)
@@ -262,11 +269,14 @@ async def get_leaderboard():
             ") subquery ORDER BY ats_score DESC LIMIT 50"
         )
         rows = cur.fetchall()
-        cur.close()
-        conn.close()
         return {"success": True, "leaderboard": [dict(r) for r in rows]}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to fetch leaderboard: {str(e)}")
+    finally:
+        if cur is not None:
+            cur.close()
+        if conn is not None:
+            conn.close()
 
 
 LAST_KNOWN_VISITORS = 1
