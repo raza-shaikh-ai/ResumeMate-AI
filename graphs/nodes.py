@@ -418,6 +418,8 @@ RESUME TEXT:
 
     try:
         feedback = call_llm_json(ATS_SCORER_SYSTEM_PROMPT, user_prompt, max_tokens=2048)
+        if not isinstance(feedback, dict):
+            raise LLMClientError("ATS scorer returned non-object JSON")
         score = feedback.get("score", 0)
     except LLMClientError as e:
         print(f"[ATS Scorer] LLM failed: {e}")
