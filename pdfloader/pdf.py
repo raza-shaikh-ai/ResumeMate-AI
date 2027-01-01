@@ -8,13 +8,13 @@ from urllib.parse import urlparse
 
 
 def _extract_text_pymupdf(pdf: str) -> str:
+    with fitz.open(pdf) as doc:
+        return "\n\n".join(page.get_text() for page in doc)
 
-    doc = fitz.open(pdf)
-    pages = []
-    for page in doc:
-        pages.append(page.get_text())
-    doc.close()
-    return "\n\n".join(pages)
+
+def _is_domain(netloc: str, domain: str) -> bool:
+    host = netloc.split(":", 1)[0].lower().rstrip(".")
+    return host == domain or host.endswith(f".{domain}")
 
 
 def pdf_to_text(pdf):
@@ -38,33 +38,44 @@ def pdf_to_text(pdf):
         print("Docling text is empty or too short. Falling back to PyMuPDF.")
         docling_text = _extract_text_pymupdf(pdf)
 
-    pdf_doc = fitz.open(pdf)
     all_uris = []
-
-    for page in pdf_doc:
-        for link in page.get_links():
-            if link.get("uri"):
-                all_uris.append(link["uri"])
+    with fitz.open(pdf) as pdf_doc:
+        for page in pdf_doc:
+            for link in page.get_links():
+                if link.get("uri"):
+                    all_uris.append(link["uri"])
 
     final_text = docling_text
 
     for uri in all_uris:
         escaped_uri = re.escape(uri)
-        final_text = re.sub(r'(?<!\[)' + escaped_uri + r'(?!\]\()', f'[{uri}]({uri})', final_text)
+        final_text = re.sub(
+            r'(?<!\[)' + escaped_uri + r'(?!\]\()',
+            lambda _m, u=uri: f'[{u}]({u})',
+            final_text,
+        )
 
     linkedin_uri = None
     github_uri = None
     for uri in all_uris:
         parsed = urlparse(uri)
-        if "linkedin.com" in parsed.netloc:
+        if _is_domain(parsed.netloc, "linkedin.com"):
             linkedin_uri = uri
-        if "github.com" in parsed.netloc:
+        if _is_domain(parsed.netloc, "github.com"):
             github_uri = uri
 
     if linkedin_uri:
-        final_text = re.sub(r'LinkedIn: ([^\s|]+)', f'LinkedIn: [\\1]({linkedin_uri})', final_text)
+        final_text = re.sub(
+            r'LinkedIn: ([^\s|]+)',
+            lambda m, u=linkedin_uri: f'LinkedIn: [{m.group(1)}]({u})',
+            final_text,
+        )
 
     if github_uri:
-        final_text = re.sub(r'GitHub: ([^\s|]+)', f'GitHub: [\\1]({github_uri})', final_text)
+        final_text = re.sub(
+            r'GitHub: ([^\s|]+)',
+            lambda m, u=github_uri: f'GitHub: [{m.group(1)}]({u})',
+            final_text,
+        )
 
     return final_text
