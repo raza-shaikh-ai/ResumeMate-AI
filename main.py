@@ -3,6 +3,7 @@ load_dotenv()
 
 
 import os
+import re
 import tempfile
 import json
 import base64
@@ -95,6 +96,11 @@ def upload_to_cloudinary(file_path: str) -> str:
 def root():
     return {"status": "ResumeMate Backend is running"}
 
+def _safe_filename_stem(name: str) -> str:
+    stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", (name or "").strip().lower()).strip("_-")
+    return stem[:80] or "resume"
+
+
 @app.post("/process-resume")
 async def process_resume(
     file: Optional[Union[UploadFile, str]] = File(None),
@@ -136,7 +142,7 @@ async def process_resume(
             raise HTTPException(status_code=422, detail="Email is required.")
 
         result = _run_pipeline(resume_dict, pdfdata)
-        candidate_name = resume_dict.get("name", "resume").replace(" ", "_").lower()
+        candidate_name = _safe_filename_stem(resume_dict.get("name", "resume"))
         db_name = resume_dict.get("name", "John Doe").strip()
         score = result.get("ats_score", 0)
         # leaderboard_consent already read from raw data_dict above
@@ -200,22 +206,24 @@ async def process_pdf(
         temp_file_path = temp_file.name
         
     try:
-        pdf_text = pdf_to_text(temp_file_path)
-    except Exception as e:
-        os.unlink(temp_file_path)
-        raise HTTPException(status_code=500, detail=f"PDF extraction failed: {str(e)}")
+        try:
+            pdf_text = pdf_to_text(temp_file_path)
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"PDF extraction failed: {str(e)}")
 
-    user_prompt = f"""Score this resume for ATS compatibility. Return ONLY valid JSON.
+        user_prompt = f"""Score this resume for ATS compatibility. Return ONLY valid JSON.
 
 RESUME TEXT:
 {pdf_text}"""
 
-    try:
-        feedback = call_llm_json(ATS_SCORER_SYSTEM_PROMPT, user_prompt, max_tokens=2048)
-        score = feedback.get("score", 0)
-    except LLMClientError as e:
-        os.unlink(temp_file_path)
-        raise HTTPException(status_code=500, detail=f"LLM scoring failed: {str(e)}")
+        try:
+            feedback = call_llm_json(ATS_SCORER_SYSTEM_PROMPT, user_prompt, max_tokens=2048)
+            score = feedback.get("score", 0)
+        except LLMClientError as e:
+            raise HTTPException(status_code=500, detail=f"LLM scoring failed: {str(e)}")
+    finally:
+        if os.path.exists(temp_file_path):
+            os.unlink(temp_file_path)
 
     pdf_url = ""
     cloudinary_url = ""
@@ -236,8 +244,6 @@ RESUME TEXT:
         save_to_leaderboard(db_name, score, pdf_url, cloudinary_url)
     else:
         print(f"Leaderboard consent not given for {db_name}. Skipping save.")
-
-    os.unlink(temp_file_path)
 
     return {
         "success": True,
