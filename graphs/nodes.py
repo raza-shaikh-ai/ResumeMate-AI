@@ -22,6 +22,20 @@ from langsmith import traceable
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "resumetemplates"
 
 
+def _strip_markdown_fences(text: str) -> str:
+    """Strip outer markdown code fences without crashing on single-line blocks."""
+    cleaned = text.strip()
+    if cleaned.startswith("```"):
+        first_nl = cleaned.find("\n")
+        if first_nl != -1:
+            cleaned = cleaned[first_nl + 1:]
+        else:
+            cleaned = cleaned.lstrip("`")
+    if cleaned.endswith("```"):
+        cleaned = cleaned[:-3].strip()
+    return cleaned
+
+
 def _load_template(has_experience: bool) -> tuple[str, str]:
     template_name = "exp.tex" if has_experience else "NOexp.tex"
     template_path = TEMPLATES_DIR / template_name
@@ -223,12 +237,7 @@ CANDIDATE DATA TO INSERT:
             "errors": state.get("errors", []) + [f"latex_builder LLM failed: {e}"],
         }
 
-    latex = latex.strip()
-    if latex.startswith("```"):
-        first_nl = latex.index("\n")
-        latex = latex[first_nl + 1:]
-    if latex.endswith("```"):
-        latex = latex[:-3].strip()
+    latex = _strip_markdown_fences(latex)
 
     print(f"[LaTeX Builder] Generated {len(latex)} chars")
 
@@ -374,12 +383,7 @@ CURRENT LATEX:
             "errors": state.get("errors", []) + [f"condense LLM failed: {e}"],
         }
 
-    condensed = condensed.strip()
-    if condensed.startswith("```"):
-        first_nl = condensed.index("\n")
-        condensed = condensed[first_nl + 1:]
-    if condensed.endswith("```"):
-        condensed = condensed[:-3].strip()
+    condensed = _strip_markdown_fences(condensed)
 
     print(f"[Condense] {len(latex)} → {len(condensed)} chars")
 
