@@ -57,7 +57,12 @@ function renderSkills() {
   skills.forEach(skill => {
     const tag = document.createElement('div');
     tag.className = 'tag';
-    tag.innerHTML = `${skill} <button class="tag-remove" onclick="removeSkill('${skill.replace(/'/g, "\\'")}')"></button>`;
+    tag.appendChild(document.createTextNode(`${skill} `));
+    const btn = document.createElement('button');
+    btn.className = 'tag-remove';
+    btn.type = 'button';
+    btn.addEventListener('click', () => removeSkill(skill));
+    tag.appendChild(btn);
     container.appendChild(tag);
   });
 }
