@@ -141,6 +141,7 @@ async def process_resume(
         score = result.get("ats_score", 0)
         # leaderboard_consent already read from raw data_dict above
 
+        os.makedirs(os.path.join("static", "resumes"), exist_ok=True)
         local_filename = f"{uuid.uuid4()}.pdf"
         local_path = os.path.join("static", "resumes", local_filename)
         with open(local_path, "wb") as f:
@@ -222,6 +223,7 @@ RESUME TEXT:
     db_name = candidate_name.strip() if (candidate_name and candidate_name.strip()) else (file.filename.split('.')[0] if file.filename else "Unknown")
 
     if consent:
+        os.makedirs(os.path.join("static", "resumes"), exist_ok=True)
         local_filename = f"{uuid.uuid4()}.pdf"
         local_path = os.path.join("static", "resumes", local_filename)
         with open(local_path, "wb") as f:
@@ -300,7 +302,8 @@ async def get_visitors():
         r = requests.post(url, headers=headers, json=data, timeout=10)
         if r.status_code == 200:
             res = r.json()
-            count = res.get("results", [[LAST_KNOWN_VISITORS]])[0][0]
+            results = res.get("results") or []
+            count = results[0][0] if results and isinstance(results[0], list) and results[0] else LAST_KNOWN_VISITORS
             if isinstance(count, (int, float)):
                 LAST_KNOWN_VISITORS = int(count)
                 LAST_FETCH_TIME = current_time
